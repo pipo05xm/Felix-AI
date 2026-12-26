@@ -1,9 +1,11 @@
+from zoneinfo import ZoneInfo
 import os
 import json
 import uuid
 import calendar
 import inspect
 from datetime import datetime, date
+MOSCOW_TZ = ZoneInfo("Europe/Moscow")
 
 from dotenv import load_dotenv
 from telegram import (
