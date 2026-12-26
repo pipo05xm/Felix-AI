@@ -332,26 +332,30 @@ async def begin_picker_from_message(update, context, flow, task_id=None):
 # Напоминания
 # --------------------------------------------------
 
+
 def schedule_reminder(application, task):
     job_queue = application.job_queue
 
     if job_queue is None:
-        print("Ошибка: не установлен JobQueue")
+        print("ОШИБКА: JobQueue отсутствует")
         return
 
     task_id = task.get("id")
     if not task_id or task.get("completed", False):
+        print("Задача пропущена:", task_id)
         return
 
     remove_task_job(application, task_id)
 
     try:
         reminder_time = datetime.fromisoformat(task["time"])
-    except (KeyError, TypeError, ValueError):
-        print(f"Не удалось прочитать время задачи {task_id}")
+    except (KeyError, TypeError, ValueError) as e:
+        print(f"ОШИБКА времени задачи {task_id}: {e}")
         return
 
     seconds = (reminder_time - datetime.now()).total_seconds()
+
+    print(f"DEBUG: задача {task_id}, до напоминания {seconds:.1f} сек.")
 
     if seconds > 0:
         job_queue.run_once(
@@ -360,6 +364,9 @@ def schedule_reminder(application, task):
             data=task_id,
             name=task_id,
         )
+        print(f"DEBUG: напоминание {task_id} запланировано")
+    else:
+        print(f"DEBUG: время задачи {task_id} уже прошло")
 
 
 async def send_reminder(context):
