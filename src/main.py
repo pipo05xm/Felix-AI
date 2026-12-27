@@ -14,8 +14,8 @@ from telegram.ext import (
     ContextTypes, filters
 )
 
-from notes import NotesStore
-from settings import SettingsStore, CHARACTERS, REACTIONS, style_text
+from .notes import NotesStore
+from .settings import SettingsStore, CHARACTERS, REACTIONS, style_text
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
@@ -29,6 +29,23 @@ except ValueError:
 
 TASKS_FILE = os.path.join(BASE_DIR, "tasks.json")
 STATS_FILE = os.path.join(BASE_DIR, "stats.json")
+# Система уведомлений об обновлениях
+APP_VERSION = "1.1"
+UPDATES_FILE = os.path.join(BASE_DIR, "updates.json")
+UPDATE_COOLDOWN = timedelta(hours=24)
+
+UPDATE_TEXT = (
+    "🔄 Феликс обновился до версии 1.1!\n\n"
+    "➕ Мы добавили:\n"
+    "• Систему заметок.\n"
+    "• Улучшенную систему напоминаний.\n"
+    "• Настройку характера и стиля общения.\n"
+    "• Возможность прикреплять дополнительную информацию к задачам.\n\n"
+    "➖ Мы убрали:\n"
+    "• Анекдоты.\n"
+    "• Ненужный контент.\n\n"
+    "Феликс стал полезнее, удобнее и немного умнее. 😎"
+)
 MOSCOW = ZoneInfo("Europe/Moscow")
 
 notes_store = NotesStore(os.path.join(BASE_DIR, "notes.json"))
@@ -102,7 +119,37 @@ def save_json(path, data):
     with open(temp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     os.replace(temp, path)
+async def check_update(update, context):
+    user_id = str(update.effective_user.id)
+    data = load_json(UPDATES_FILE, {})
 
+    if not isinstance(data, dict):
+        data = {}
+
+    users = data.setdefault("users", {})
+    user_data = users.get(user_id, {})
+
+    if user_data.get("version") == APP_VERSION:
+        return
+
+    last_sent = user_data.get("last_sent")
+
+    if last_sent:
+        try:
+            last_time = localize_dt(last_sent)
+            if now() - last_time < UPDATE_COOLDOWN:
+                return
+        except (ValueError, TypeError):
+            pass
+
+    await update.effective_message.reply_text(UPDATE_TEXT)
+
+    users[user_id] = {
+        "version": APP_VERSION,
+        "last_sent": now().isoformat()
+    }
+
+    save_json(UPDATES_FILE, data)
 def load_tasks():
     tasks = load_json(TASKS_FILE, [])
     if not isinstance(tasks, list):
@@ -519,6 +566,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await require_private(update):
         return
     clear_action(context)
+    await check_update(update, context)
     user_id = update.effective_user.id
     s = settings_store.get(user_id)
     if not s.get("setup_done"):
